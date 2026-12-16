@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
 
 /**
  * Navigator class that navigates the user to the location that a step indicates.
- * Also renders the Step's description to the editor (as notification for now)
+ * Also displays the Step's description in the dockable documentation tool window.
  *
  * @author Eleftherios Chrysochoidis
  * Date: 16/4/2022

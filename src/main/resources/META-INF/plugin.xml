@@ -10,6 +10,7 @@
       <!-- Default services. Consider using, or deleting them -->
       <applicationService serviceImplementation="org.uom.lefterisxris.codetour.services.MyApplicationService"/>
       <projectService serviceImplementation="org.uom.lefterisxris.codetour.services.MyProjectService"/>
+      <projectService serviceImplementation="org.uom.lefterisxris.codetour.tours.service.ProjectTourSettingsState"/>
 
       <!-- Code Tour - Tool Window (Tours Navigation).
            Contains the tree representation of all the available Tours and provides
@@ -17,17 +18,20 @@
       -->
       <toolWindow id="Tours Navigation" anchor="left" icon="CodeTourIcons.LOGO_S"
                   factoryClass="org.uom.lefterisxris.codetour.tours.ui.ToolPaneWindowFactory"/>
+      <toolWindow id="Tour Documentation" anchor="right" icon="CodeTourIcons.LOGO_S"
+                  factoryClass="org.uom.lefterisxris.codetour.tours.ui.StepDocumentationWindowFactory"/>
       <notificationGroup id="CodeTour-Notification" displayType="BALLOON" icon="CodeTourIcons.LOGO_S"/>
       <codeInsight.lineMarkerProvider language=""
                                       implementationClass="org.uom.lefterisxris.codetour.tours.ui.TourLineMarkerProvider"/>
 
       <!-- Code Tour Settings -->
       <applicationService serviceImplementation="org.uom.lefterisxris.codetour.tours.service.AppSettingsState"/>
-      <applicationConfigurable
+      <projectConfigurable
             parentId="tools"
-            instance="org.uom.lefterisxris.codetour.tours.service.AppSettingsConfigurable"
-            id="org.uom.lefterisxris.codetour.tours.service.AppSettingsConfigurable"
-            displayName="CodeTour Plugin Settings"/>
+            instance="org.uom.lefterisxris.codetour.tours.service.ProjectTourSettingsConfigurable"
+            id="org.uom.lefterisxris.codetour.tours.service.ProjectTourSettingsConfigurable"
+            displayName="CodeTour"
+            nonDefaultProject="true"/>
 
    </extensions>
 

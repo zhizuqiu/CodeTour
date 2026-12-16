@@ -9,6 +9,7 @@ import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.extensions.PluginId;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.project.ProjectUtil;
+import com.intellij.openapi.vfs.VfsUtil;
 import com.intellij.openapi.vfs.VfsUtilCore;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.search.FilenameIndex;
@@ -18,10 +19,13 @@ import org.uom.lefterisxris.codetour.tours.domain.Props;
 import org.uom.lefterisxris.codetour.tours.domain.Step;
 import org.uom.lefterisxris.codetour.tours.domain.Tour;
 import org.uom.lefterisxris.codetour.tours.service.AppSettingsState;
+import org.uom.lefterisxris.codetour.tours.service.ProjectTourSettingsState;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -274,24 +278,44 @@ public class StateManager {
    private Optional<VirtualFile> getToursDir() {
       final VirtualFile virtualFile = ProjectUtil.guessProjectDir(project);
       if (virtualFile == null) return Optional.empty();
-
-      return Arrays.stream(virtualFile.getChildren())
-            .filter(file -> file.isDirectory() && file.getName().equals(Props.TOURS_DIR))
-            .findFirst();
+      final String relativePath = getToursRelativePath();
+      if (relativePath == null) return Optional.empty();
+      final VirtualFile toursDirectory = virtualFile.findFileByRelativePath(relativePath);
+      return toursDirectory != null && toursDirectory.isDirectory()
+            ? Optional.of(toursDirectory)
+            : Optional.empty();
    }
 
    private Optional<VirtualFile> createToursDir() {
       final VirtualFile virtualFile = ProjectUtil.guessProjectDir(project);
       if (virtualFile == null) return Optional.empty();
+      final String relativePath = getToursRelativePath();
+      if (relativePath == null) return Optional.empty();
 
       try {
-         virtualFile.createChildDirectory(this, Props.TOURS_DIR);
+         final VirtualFile toursDirectory = VfsUtil.createDirectoryIfMissing(virtualFile, relativePath);
+         return toursDirectory != null ? Optional.of(toursDirectory) : Optional.empty();
       } catch (IOException e) {
-         LOG.error("Failed to create .tours Directory: " + e.getMessage(), e);
+         LOG.error("Failed to create CodeTour directory: " + e.getMessage(), e);
          return Optional.empty();
       }
+   }
 
-      return getToursDir();
+   /** Returns a normalized project-relative path, or null when the configured path is invalid. */
+   private String getToursRelativePath() {
+      final String configuredPath = ProjectTourSettingsState.getInstance(project).getCustomTourDirectory();
+      final String path = configuredPath == null || configuredPath.isBlank() ? Props.TOURS_DIR : configuredPath;
+      try {
+         final Path normalizedPath = Path.of(path).normalize();
+         if (normalizedPath.isAbsolute() || normalizedPath.startsWith("..")) {
+            LOG.warn("Ignoring invalid project-relative CodeTour directory: " + configuredPath);
+            return null;
+         }
+         return normalizedPath.toString().replace('\\', '/');
+      } catch (InvalidPathException e) {
+         LOG.warn("Ignoring invalid CodeTour directory: " + configuredPath, e);
+         return null;
+      }
    }
 
    public static Optional<Tour> getActiveTour() {

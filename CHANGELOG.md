@@ -2,6 +2,19 @@
 
 # CodeTour Changelog
 
+## 0.0.12
+
+### Fixes
+
+- Navigate to a step when clicking the space to the right of its title in Tours Navigation
+
+## 0.0.11
+
+### Features
+
+- Show step documentation in a dockable tool window, with the right side as its default position
+- Configure the tour directory per project from the CodeTour settings page
+
 ## Unreleased
 
 ### Features

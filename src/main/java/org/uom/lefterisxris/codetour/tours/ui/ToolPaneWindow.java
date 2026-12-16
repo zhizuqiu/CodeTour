@@ -26,6 +26,7 @@ import org.uom.lefterisxris.codetour.tours.service.TourValidator;
 import org.uom.lefterisxris.codetour.tours.service.Utils;
 import org.uom.lefterisxris.codetour.tours.state.StateManager;
 import org.uom.lefterisxris.codetour.tours.state.StepSelectionNotifier;
+import org.uom.lefterisxris.codetour.tours.state.TourSettingsNotifier;
 import org.uom.lefterisxris.codetour.tours.state.TourUpdateNotifier;
 
 import javax.swing.*;
@@ -87,6 +88,8 @@ public class ToolPaneWindow {
          createToursTee(project);
          selectTourLastStep(tour);
       });
+      project.getMessageBus().connect().subscribe(TourSettingsNotifier.TOPIC,
+            (TourSettingsNotifier)this::reloadToursState);
 
       project.getMessageBus().connect().subscribe(StepSelectionNotifier.TOPIC, (StepSelectionNotifier)(step) -> {
          StateManager.getActiveTour().ifPresent(tour -> {
@@ -119,13 +122,13 @@ public class ToolPaneWindow {
       toursTree.addMouseListener(new MouseAdapter() {
          @Override
          public void mouseReleased(MouseEvent e) {
-            final int selectedRow = toursTree.getRowForLocation(e.getX(), e.getY());
-            final TreePath pathSelected = toursTree.getPathForLocation(e.getX(), e.getY());
-
-            if (selectedRow < 0 || pathSelected == null) {
-               return;
-            }
-
+            if (e.getButton() != MouseEvent.BUTTON1 && e.getButton() != MouseEvent.BUTTON3) return;
+            final TreePath pathSelected = toursTree.getClosestPathForLocation(e.getX(), e.getY());
+            if (pathSelected == null) return;
+            final Rectangle bounds = toursTree.getPathBounds(pathSelected);
+            // Accept the space to the right of a row's label, while ignoring indentation and empty space below the tree.
+            if (bounds == null || e.getX() < bounds.x || e.getY() < bounds.y || e.getY() >= bounds.y + bounds.height) return;
+            toursTree.setSelectionPath(pathSelected);
 
             if (!(pathSelected.getLastPathComponent() instanceof DefaultMutableTreeNode)) return;
             final DefaultMutableTreeNode node = (DefaultMutableTreeNode)pathSelected.getLastPathComponent();

@@ -70,7 +70,7 @@ Features:
 - Create new Tours and Steps easily through Editor's Gutter context menu (similar to adding breakpoints) <kbd>Right
   Click on gutter</kbd> > <kbd>Add Tour Step</kbd>
 - Markdown and HTML support for Step's description
-- Customizable (location, size, font etc) popup window for Step's description
+- Dockable tool window for Step's description, which can be positioned on the right or bottom
 - Tree-like view of Tours and their Steps on a Tool Window
 - Code Navigation with single click (on Steps available on Tours Tree)
 - Shortcuts for Navigating on Previous (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Q</kbd>) and Next (<kbd>Ctrl</kbd>+<kbd>
@@ -100,6 +100,12 @@ repo https://github.com/LefterisXris/CodeTour/discussions
 
   Download the [latest release](https://github.com/LefterisXris/CodeTour/releases/latest) and install it manually using
   <kbd>Settings/Preferences</kbd> > <kbd>Plugins</kbd> > <kbd>⚙️</kbd> > <kbd>Install plugin from disk...</kbd>
+
+## Tour Directory
+
+Open <kbd>Settings/Preferences</kbd> > <kbd>Tools</kbd> > <kbd>CodeTour</kbd> to configure the onboarding assistant,
+tour sorting, and tour directory in one place. The directory is project-relative: leave it blank to use `.tours` at
+the project root, or enter a path such as `docs/tours`.
 
 ## Examples and Best Practices
 
