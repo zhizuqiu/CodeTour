@@ -82,6 +82,7 @@ public class StateManager {
          try {
             final VirtualFile newTourVfile = toursDir.get().createChildData(this, fileName);
             newTourVfile.setBinaryContent(GSON.toJson(tour).getBytes(StandardCharsets.UTF_8));
+            tour.setSourcePath(projectRelativePath(newTourVfile));
             reloadState();
          } catch (IOException e) {
             LOG.error("Failed to create tour file: " + e.getMessage(), e);
@@ -98,8 +99,20 @@ public class StateManager {
     * @return the updated tour
     */
    public Tour updateTour(Tour tour) {
-      deleteTour(tour, false);
-      createTour(tour);
+      Optional<VirtualFile> file = findTourFile(tour);
+      if (file.isEmpty()) {
+         LOG.warn("Cannot update tour: source file not found for " + tour.getTitle());
+         return tour;
+      }
+      WriteAction.runAndWait(() -> {
+         try {
+            file.get().setBinaryContent(GSON.toJson(tour).getBytes(StandardCharsets.UTF_8));
+            reloadState();
+         } catch (IOException e) {
+            LOG.error("Failed to update tour file: " + e.getMessage(), e);
+         }
+      });
+      setActiveTour(tour);
       return tour;
    }
 
@@ -244,15 +257,29 @@ public class StateManager {
 
       try {
          LOG.info("Reading (from FS) Tour from file: " + file.getName());
-         return Optional.of(
-               GSON.fromJson(new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8), Tour.class));
+         Tour tour = GSON.fromJson(new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8), Tour.class);
+         if (tour == null) return Optional.empty();
+         tour.setSourcePath(projectRelativePath(file));
+         return Optional.of(tour);
       } catch (Exception e) {
          LOG.error("Skipping file: " + file.getName(), e);
       }
       return Optional.empty();
    }
 
-   private Optional<VirtualFile> findTourFile(Tour tour) {
+   private String projectRelativePath(VirtualFile file) {
+      VirtualFile root = ProjectUtil.guessProjectDir(project);
+      return root == null ? null : VfsUtilCore.getRelativePath(file, root, '/');
+   }
+
+   public Optional<VirtualFile> findTourFile(Tour tour) {
+      if (tour.getSourcePath() != null) {
+         VirtualFile root = ProjectUtil.guessProjectDir(project);
+         if (root == null) return Optional.empty();
+         VirtualFile file = root.findFileByRelativePath(tour.getSourcePath());
+         return file != null && !file.isDirectory() ? Optional.of(file) : Optional.empty();
+      }
+      if (tour.getTourFile() == null) return Optional.empty();
       final Optional<VirtualFile> toursDir = getToursDir();
       if (toursDir.isEmpty()) return Optional.empty();
 
@@ -265,7 +292,7 @@ public class StateManager {
                return true;
             });
 
-      return virtualFiles.isEmpty() ? Optional.empty() : Optional.of(virtualFiles.get(0));
+      return virtualFiles.size() == 1 ? Optional.of(virtualFiles.get(0)) : Optional.empty();
    }
 
    private Optional<VirtualFile> findTourFile(String tourId) {

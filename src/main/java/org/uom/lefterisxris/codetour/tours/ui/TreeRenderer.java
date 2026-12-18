@@ -1,6 +1,7 @@
 package org.uom.lefterisxris.codetour.tours.ui;
 
 import com.intellij.ui.render.LabelBasedRenderer;
+import com.intellij.icons.AllIcons;
 import icons.CodeTourIcons;
 import org.jetbrains.annotations.NotNull;
 import org.uom.lefterisxris.codetour.tours.domain.Step;
@@ -37,6 +38,8 @@ public class TreeRenderer extends LabelBasedRenderer.Tree {
                setIcon(CodeTourIcons.LOGO_XS);
          } else if (node.getUserObject() instanceof Step) {
             setIcon(CodeTourIcons.STEP);
+         } else if (node.getUserObject() instanceof String && node.getParent() != null) {
+            setIcon(AllIcons.Nodes.Folder);
          }
       }
 

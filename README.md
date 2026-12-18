@@ -72,6 +72,7 @@ Features:
 - Markdown and HTML support for Step's description
 - Dockable tool window for Step's description, which can be positioned on the right or bottom
 - Tree-like view of Tours and their Steps on a Tool Window
+- Switch between a flat list and the project directory structure using the list and tree icons in Tours Navigation
 - Code Navigation with single click (on Steps available on Tours Tree)
 - Shortcuts for Navigating on Previous (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Q</kbd>) and Next (<kbd>Ctrl</kbd>+<kbd>
   Alt</kbd>+<kbd>W</kbd>) Steps

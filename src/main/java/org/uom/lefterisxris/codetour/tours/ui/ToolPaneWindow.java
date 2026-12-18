@@ -7,13 +7,11 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.JBPopupMenu;
 import com.intellij.openapi.ui.MessageDialogBuilder;
 import com.intellij.openapi.ui.Messages;
-import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.openapi.wm.ToolWindow;
-import com.intellij.psi.search.FilenameIndex;
-import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.ui.components.JBScrollPane;
+import com.intellij.ui.JBColor;
 import com.intellij.ui.treeStructure.Tree;
-import com.intellij.util.SlowOperations;
+import com.intellij.util.ui.JBUI;
 import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.NotNull;
 import org.uom.lefterisxris.codetour.tours.domain.OnboardingAssistant;
@@ -22,6 +20,7 @@ import org.uom.lefterisxris.codetour.tours.domain.Step;
 import org.uom.lefterisxris.codetour.tours.domain.Tour;
 import org.uom.lefterisxris.codetour.tours.service.AppSettingsState;
 import org.uom.lefterisxris.codetour.tours.service.Navigator;
+import org.uom.lefterisxris.codetour.tours.service.ProjectTourSettingsState;
 import org.uom.lefterisxris.codetour.tours.service.TourValidator;
 import org.uom.lefterisxris.codetour.tours.service.Utils;
 import org.uom.lefterisxris.codetour.tours.state.StateManager;
@@ -107,16 +106,29 @@ public class ToolPaneWindow {
       final DefaultMutableTreeNode root = new DefaultMutableTreeNode(TREE_TITLE);
 
       final String activeId = StateManager.getActiveTour().map(tour -> tour.getId()).orElse("Null");
-      tours.forEach(tour -> {
-         final DefaultMutableTreeNode aTourNode = new DefaultMutableTreeNode(tour);
-         LOG.info(String.format("Rendering Tour '%s' with %s steps%n", tour.getTitle(), tour.getSteps().size()));
-         tour.getSteps().forEach(step -> aTourNode.add(new DefaultMutableTreeNode(step)));
-         root.add(aTourNode);
-      });
+      if (ProjectTourSettingsState.getInstance(project).isGroupByDirectory()) {
+         DirectoryGroup groups = new DirectoryGroup();
+         for (Tour tour : tours) {
+            DirectoryGroup group = groups;
+            String path = tour.getSourcePath();
+            if (path != null && path.contains("/")) {
+               for (String part : path.substring(0, path.lastIndexOf('/')).split("/")) {
+                  group = group.directories.computeIfAbsent(part, ignored -> new DirectoryGroup());
+               }
+            }
+            group.tours.add(tour);
+         }
+         addDirectoryGroup(root, groups);
+      } else {
+         tours.forEach(tour -> addTourNode(root, tour));
+      }
       toursTree = new Tree(root);
 
       // Set custom renderer to have control of formatting (e.g. icons, size etc)
       toursTree.setCellRenderer(new TreeRenderer(activeId));
+      if (ProjectTourSettingsState.getInstance(project).isGroupByDirectory()) {
+         expandDirectories(root);
+      }
 
       // Handle click events
       toursTree.addMouseListener(new MouseAdapter() {
@@ -159,6 +171,34 @@ public class ToolPaneWindow {
       panel.add(treePanel, BorderLayout.CENTER);
    }
 
+   private static class DirectoryGroup {
+      final Map<String, DirectoryGroup> directories = new TreeMap<>();
+      final List<Tour> tours = new ArrayList<>();
+   }
+
+   private void addDirectoryGroup(DefaultMutableTreeNode parent, DirectoryGroup group) {
+      group.directories.forEach((name, children) -> {
+         DefaultMutableTreeNode directory = new DefaultMutableTreeNode(name);
+         parent.add(directory);
+         addDirectoryGroup(directory, children);
+      });
+      group.tours.forEach(tour -> addTourNode(parent, tour));
+   }
+
+   private void addTourNode(DefaultMutableTreeNode parent, Tour tour) {
+      DefaultMutableTreeNode node = new DefaultMutableTreeNode(tour);
+      tour.getSteps().forEach(step -> node.add(new DefaultMutableTreeNode(step)));
+      parent.add(node);
+   }
+
+   private void expandDirectories(DefaultMutableTreeNode node) {
+      toursTree.expandPath(new TreePath(node.getPath()));
+      for (int i = 0; i < node.getChildCount(); i++) {
+         DefaultMutableTreeNode child = (DefaultMutableTreeNode)node.getChildAt(i);
+         if (child.getUserObject() instanceof String) expandDirectories(child);
+      }
+   }
+
    private void createNavigationButtons() {
       final JButton previousButton = new JButton("Previous Step");
       previousButton.setToolTipText("Navigate to the Previous Step of the active Tour (Ctrl+Alt+Q)");
@@ -190,11 +230,71 @@ public class ToolPaneWindow {
          reloadToursState();
       });
 
+      boolean grouped = ProjectTourSettingsState.getInstance(project).isGroupByDirectory();
+      JToggleButton flatView = new ViewModeButton(AllIcons.Actions.ListFiles, "Flat list", !grouped);
+      JToggleButton directoryView = new ViewModeButton(AllIcons.Actions.ShowAsTree, "Directory tree", grouped);
+      ButtonGroup viewModes = new ButtonGroup();
+      viewModes.add(flatView);
+      viewModes.add(directoryView);
+      flatView.addActionListener(event -> setDirectoryView(false));
+      directoryView.addActionListener(event -> setDirectoryView(true));
+      JPanel viewPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+      viewPanel.setBorder(JBUI.Borders.empty(3, 4));
+      viewPanel.add(flatView);
+      viewPanel.add(directoryView);
+      panel.add(viewPanel, BorderLayout.NORTH);
+
       final JPanel buttonsPanel = new JPanel();
       buttonsPanel.add(previousButton);
       buttonsPanel.add(nextButton);
       buttonsPanel.add(reloadButton);
       panel.add(buttonsPanel, BorderLayout.SOUTH);
+   }
+
+   /** Keeps the selected state visible even when the tool window loses focus. */
+   private static final class ViewModeButton extends JToggleButton {
+      private static final Color SELECTED_BACKGROUND = new JBColor(0xD6E8FF, 0x254D78);
+      private static final Color SELECTED_BORDER = new JBColor(0x3574F0, 0x548AF7);
+      private static final Color HOVER_BACKGROUND = new JBColor(0xE8E8E8, 0x393B40);
+
+      ViewModeButton(Icon icon, String name, boolean selected) {
+         super(icon, selected);
+         setToolTipText(name);
+         getAccessibleContext().setAccessibleName(name);
+         setOpaque(false);
+         setContentAreaFilled(false);
+         setBorderPainted(false);
+         setPreferredSize(JBUI.size(26, 24));
+      }
+
+      @Override
+      protected void paintComponent(Graphics graphics) {
+         Graphics2D g = (Graphics2D)graphics.create();
+         try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int arc = JBUI.scale(5);
+            if (isSelected() || getModel().isRollover()) {
+               g.setColor(isSelected() ? SELECTED_BACKGROUND : HOVER_BACKGROUND);
+               g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
+            }
+            if (isSelected() || hasFocus()) {
+               g.setColor(SELECTED_BORDER);
+               g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
+            }
+            Icon icon = getIcon();
+            icon.paintIcon(this, g, (getWidth() - icon.getIconWidth()) / 2, (getHeight() - icon.getIconHeight()) / 2);
+         } finally {
+            g.dispose();
+         }
+      }
+   }
+
+   private void setDirectoryView(boolean grouped) {
+      ProjectTourSettingsState settings = ProjectTourSettingsState.getInstance(project);
+      if (settings.isGroupByDirectory() == grouped) return;
+      settings.setGroupByDirectory(grouped);
+      createToursTee(project);
+      StateManager.getActiveTour().ifPresent(tour -> selectTourStep(tour, StateManager.getActiveStepIndex(), false));
    }
 
    //region Tree Nodes listeners
@@ -402,21 +502,9 @@ public class ToolPaneWindow {
    }
 
    private void jumpToSourceTourListener(Tour tour) {
-      SlowOperations.allowSlowOperations(() -> {
-         final Collection<VirtualFile> virtualFiles = FilenameIndex.getVirtualFilesByName(tour.getTourFile(),
-               GlobalSearchScope.projectScope(project));
-         final Optional<VirtualFile> virtualFile = virtualFiles.stream()
-               .filter(file -> !file.isDirectory() && file.getName().equals(tour.getTourFile()))
-               .findFirst();
-         if (virtualFile.isEmpty()) {
-            CodeTourNotifier.error(project, String.format("Could not locate navigation target '%s' for Tour '%s'",
-                  tour.getTourFile(), tour.getTitle()));
-            return;
-         }
-
-         // Navigate
-         new OpenFileDescriptor(project, virtualFile.get(), 0).navigate(true);
-      });
+      stateManager.findTourFile(tour).ifPresentOrElse(
+            file -> new OpenFileDescriptor(project, file, 0).navigate(true),
+            () -> CodeTourNotifier.error(project, String.format("Could not locate the source for Tour '%s'", tour.getTitle())));
    }
 
    private void deleteTourListener(Tour tour) {
@@ -500,31 +588,37 @@ public class ToolPaneWindow {
    }
 
    private void selectTourStep(Tour tour, Optional<Integer> activeStepIndex, boolean navigate) {
-      // Expand and select the given or the last Step of the active Tour on the tree
-      for (int i = 0; i < toursTree.getRowCount(); i++) {
-         if (!toursTree.getPathForRow(i).getLastPathComponent().toString().equals(tour.getTitle())) continue;
-
-         final Object component = toursTree.getPathForRow(i).getLastPathComponent();
-         if (component instanceof DefaultMutableTreeNode) {
-            final DefaultMutableTreeNode pNode = (DefaultMutableTreeNode)component;
-            if (pNode.getUserObject() instanceof Tour) {
-               toursTree.expandPath(new TreePath(pNode.getPath()));
-               if (activeStepIndex.isPresent()) {
-                  // If activeIndex is provided, select it
-                  final DefaultMutableTreeNode stepNodeToSelect =
-                        (DefaultMutableTreeNode)pNode.getChildAt(activeStepIndex.get());
-                  toursTree.getSelectionModel().setSelectionPath(new TreePath(stepNodeToSelect.getPath()));
-                  // Also navigate to that step (if set)
-                  if (navigate)
-                     Navigator.navigate((Step)stepNodeToSelect.getUserObject(), project);
-               } else {
-                  // otherwise, select the last step of the tour Node, and update the selected step index
-                  toursTree.getSelectionModel().setSelectionPath(new TreePath(pNode.getLastLeaf().getPath()));
-                  StateManager.setActiveStepIndex(((Tour)pNode.getUserObject()).getSteps().size() - 1);
-               }
-            }
+      if (toursTree == null) return;
+      DefaultMutableTreeNode root = (DefaultMutableTreeNode)toursTree.getModel().getRoot();
+      Enumeration<?> nodes = root.depthFirstEnumeration();
+      while (nodes.hasMoreElements()) {
+         DefaultMutableTreeNode node = (DefaultMutableTreeNode)nodes.nextElement();
+         if (!(node.getUserObject() instanceof Tour candidate) || !sameTour(candidate, tour)) continue;
+         TreePath tourPath = new TreePath(node.getPath());
+         toursTree.expandPath(tourPath);
+         int index = activeStepIndex.orElse(node.getChildCount() - 1);
+         if (index < 0 || index >= node.getChildCount()) {
+            toursTree.setSelectionPath(tourPath);
+            toursTree.scrollPathToVisible(tourPath);
+            StateManager.setActiveStepIndex(null);
+            return;
          }
+         DefaultMutableTreeNode stepNode = (DefaultMutableTreeNode)node.getChildAt(index);
+         TreePath stepPath = new TreePath(stepNode.getPath());
+         toursTree.setSelectionPath(stepPath);
+         toursTree.scrollPathToVisible(stepPath);
+         StateManager.setActiveStepIndex(index);
+         if (navigate && activeStepIndex.isPresent()) Navigator.navigate((Step)stepNode.getUserObject(), project);
+         return;
       }
+   }
+
+   private boolean sameTour(Tour first, Tour second) {
+      if (first == second) return true;
+      if (first.getSourcePath() != null && second.getSourcePath() != null)
+         return first.getSourcePath().equals(second.getSourcePath());
+      if (first.getId() != null && second.getId() != null) return first.getId().equals(second.getId());
+      return Objects.equals(first.getTitle(), second.getTitle());
    }
 
    private void reloadToursState() {

@@ -2,6 +2,14 @@
 
 # CodeTour Changelog
 
+## 0.0.13
+
+### Features
+
+- Switch Tours Navigation between a flat list and the project directory structure
+- Use mutually exclusive list and tree icons to switch views
+- Preserve the source directory when editing a nested tour
+
 ## 0.0.12
 
 ### Fixes

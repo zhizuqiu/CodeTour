@@ -18,6 +18,15 @@ public class ProjectTourSettingsState implements PersistentStateComponent<Projec
 
    /** Empty means the default .tours directory in the project root. */
    private String customTourDirectory = "";
+   private boolean groupByDirectory;
+
+   public boolean isGroupByDirectory() {
+      return groupByDirectory;
+   }
+
+   public void setGroupByDirectory(boolean groupByDirectory) {
+      this.groupByDirectory = groupByDirectory;
+   }
 
    public static ProjectTourSettingsState getInstance(@NotNull Project project) {
       return project.getService(ProjectTourSettingsState.class);

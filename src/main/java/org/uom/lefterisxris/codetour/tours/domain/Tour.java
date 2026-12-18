@@ -10,6 +10,7 @@ import java.util.List;
 public class Tour {
    private String id;
    private String tourFile; // The file that this tour would be persisted
+   private transient String sourcePath; // Actual project-relative path, never written to the tour JSON
    private String title; // The title of the Tour (visible on the tree)
    private String description; // Description (visible on hover as tooltip)
    private String nextTour;
@@ -34,5 +35,10 @@ public class Tour {
    @Override
    public String toString() {
       return title;
+   }
+
+   public String getTourFile() {
+      if (sourcePath != null) return sourcePath.substring(sourcePath.lastIndexOf('/') + 1);
+      return tourFile;
    }
 }
